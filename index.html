@@ -2197,18 +2197,35 @@
   }
 
   /* --- バックアップ --- */
-  document.getElementById('doBackup').addEventListener('click', function(){
+  document.getElementById('doBackup').addEventListener('click', async function(){
     var data = {
       records: loadRecords(),
       storeStats: loadStoreStats(),
       exportedAt: new Date().toISOString()
     };
+    var d = new Date();
+    var filename = 'tatekaecho-backup-'+d.getFullYear()+pad2(d.getMonth()+1)+pad2(d.getDate())+'.json';
     var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+
+    /* 共有画面から保存先（Googleドライブなど）を選べる場合はそちらを使う */
+    if(navigator.canShare && navigator.share){
+      try{
+        var file = new File([blob], filename, { type: 'application/json' });
+        if(navigator.canShare({ files: [file] })){
+          await navigator.share({ files: [file], title: 'たてかえ帳バックアップ' });
+          showToast('バックアップを共有しました');
+          return;
+        }
+      }catch(e){
+        if(e && e.name === 'AbortError') return; /* キャンセルされた場合は何もしない */
+        /* 共有に失敗した場合は下の通常ダウンロードにフォールバック */
+      }
+    }
+
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
-    var d = new Date();
     a.href = url;
-    a.download = 'tatekaecho-backup-'+d.getFullYear()+pad2(d.getMonth()+1)+pad2(d.getDate())+'.json';
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -2291,6 +2308,7 @@
         .replace(/×/g, '*')
         .replace(/÷/g, '/')
         .replace(/−/g, '-')
+        .replace(/＋/g, '+')
         .replace(/%/g, '/100');
       if(!/^[0-9+\-*/.\s]+$/.test(expr)) throw new Error('invalid');
       var result = Function('"use strict";return (' + expr + ')')();
@@ -2346,7 +2364,7 @@
   });
   document.getElementById('calcUseBtn').addEventListener('click', function(){
     var finalVal;
-    if(/[+\-×÷%]/.test(calc.expr)){
+    if(/[+＋\-×÷%]/.test(calc.expr)){
       finalVal = calcEvaluate();
     }else{
       finalVal = (calc.expr === 'エラー') ? null : Number(calc.expr);
